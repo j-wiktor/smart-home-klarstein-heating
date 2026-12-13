@@ -1,78 +1,83 @@
 # IoT Smart Heating Control System 🌡️💻
 
-## Project Overview
-An automated heating management system designed for **Klarstein Wonderwall** and other infrared heating units from this company. By bypassing producer controll modules you can apply this solutions to any heating plug powered heaters. This project focuses on building a solid data pipeline to monitor environmental conditions and optimize energy consumption using Python and Home Automation tools.
+A multi-room electric heating and energy-monitoring project built around Home Assistant, Python (Pyscript), local Shelly control and time-series telemetry. The goal is to improve thermal comfort and energy efficiency while developing practical Data Engineering skills in a real-world environment.
 
-## 🏠 Room Configurations & Control Logic
+**Deployment status (2026-12-13):** Five-room heating installation; thermostat refinements are undergoing validation. This repository is being reconciled with the running installation. The live Home Assistant configuration is the source of truth until the updated scripts have been exported and reviewed.
 
-### 🛋️ Living Room ("Salon")
-* **Heater:** Klarstein Wonderwall 1200W (Tuya Wi-Fi). 
-    * *Note:* Built-in sensor is damaged; system uses external telemetry for control.
-* **Sensor:** Xiaomi LYWSD03MMC (Bluetooth).
-* **Power Monitor:** Shelly Plug S Gen3 (Wi-Fi) - *Telemetry only*.
-* **Logic:** Heater is set to a static 38°C (max). Power state is managed via Home Assistant software commands based on external sensor data. Python scripts adjust thresholds for 22:00-06:00 energy saving.
+## Room configurations
 
-### 🛏️ Bedroom ("Sypialnia")
-* **Heater:** Klarstein Wonderwall 600W.
-* **Bypass:** Proprietary wired controller removed; hardware-bypassed via **WAGO** direct connection.
-* **Sensor:** Sonoff Zigbee LCD (SNZB-02D).
-* **Actuator:** Shelly Plug S Gen3 (Wi-Fi).
-* **Logic:** "Always-on" hardware state. Total control is outsourced to the Shelly/Sonoff integration. Python script decrases the temperature during night (22:00 - 6:00)
+| Room | Heating configuration | Status |
+| --- | --- | --- |
+| Living room (Salon) | Klarstein Wonderwall 1200 W, external temperature sensing and direct Shelly switching with power/energy telemetry | Installed; replaces the previous Tuya/API-based heater control |
+| Bedroom (Sypialnia) | Klarstein Wonderwall 600 W, Sonoff Zigbee temperature sensor, Shelly switching | Installed |
+| Workroom (Pracownia) | Klarstein Wonderwall 600 W, Sonoff Zigbee temperature sensor, Shelly switching | Installed |
+| Kitchen (Kuchnia) | Electric heater integrated into local heating control | Installed; exact production configuration to be synchronized |
+| Bathroom (Łazienka) | Electric heater integrated into local heating control | Installed; exact production configuration to be synchronized |
 
-### 🧪 Workroom ("Pracownia")
-* **Heater:** Klarstein Wonderwall 600W.
-* **Bypass:** 2.4GHz RF remote/thermostat bypassed via **WAGO** direct connection.
-* **Sensor:** Sonoff Zigbee LCD (SNZB-02D).
-* **Actuator:** Shelly Plug S Gen3 (Wi-Fi).
-* **Logic:** Same as Bedroom. Python script for night. 
+The living room no longer relies on the heater's proprietary API for switching. Shelly is now an actuator, not only a power monitor. Kitchen and bathroom are no longer future expansion items.
 
-### 🚀 Roadmap: Future Expansion
-- **Kitchen:** Integration of Klarstein 600W (WAGO bypass planned).
-- **Bathroom:** Integration of 1500W Oil Heater using high-load Shelly relays.
+## Control architecture
 
+```mermaid
+flowchart TD
+    A[Room temperature and humidity sensors] --> B[Home Assistant]
+    C[Temperature threshold helpers] --> B
+    D[Day/night schedules and Pyscript] --> B
+    B --> E[Shelly local switching]
+    E --> F[Electric heaters]
+    E --> G[Power and energy telemetry]
+    G --> B
+    B --> H[InfluxDB time-series storage]
+    H --> I[Energy and thermal performance analysis]
+```
 
+- Room temperature control uses configurable lower and upper thresholds (hysteresis).
+- Home Assistant helpers allow temperature adjustments without editing thermostat code.
+- Python/Pyscript and Home Assistant automations provide control and day/night scheduling.
+- The living-room Shelly exposes switching state, power in watts, cumulative energy in kWh and device fault indicators.
+- Humidity and dew-point monitoring are being incorporated into the room-level telemetry; exact implementation coverage must be confirmed against the production scripts.
+- Current thermostat changes are being validated. No measured energy-saving percentage is claimed yet.
 
-**Target Role:** Transitioning into **Data Engineering** by applying cost-optimization strategies, energy efficiency logic, and real-time data processing. Learning Python, Linux and Data on real-life enviorment. 
+## Tech stack
 
-## 💡 Engineering Decisions: Unified Control Strategy
-The system integrates various Klarstein heater models with different proprietary control methods (capacitive touch, radio frequency, internal thermostats). To ensure a unified and reliable data pipeline, I implemented the following hardware strategies:
+- **Home lab:** Intel NUC, Linux Mint XFCE, Docker.
+- **Automation:** Home Assistant, Python/Pyscript.
+- **Messaging and device integration:** Zigbee2MQTT, MQTT, Wi-Fi and Bluetooth.
+- **Sensors:** Sonoff SNZB-02D and Xiaomi LYWSD03MMC.
+- **Actuation and electricity monitoring:** Shelly devices, including Shelly Plug S Gen3.
+- **Time-series storage:** InfluxDB (running).
+- **Visualization:** Grafana is a planned option; deployment is not confirmed.
 
-### 1. Bypassing Wired/Capacitive Controllers
-- **The Challenge:** Heaters with built-in capacitive buttons required manual interaction (physical button press) every time power was restored. An initial attempt to automate this using Shelly Uni to mimic button presses proved unreliable due to wire-length sensitivity and signal interference.
-- **The Solution:** I modified the internal wiring using WAGO connector to put the units in an **"Always Heat when Powered"** mode. This effectively moved the "intelligence" from the heater's unreliable built-in controller to my centralized Python and Home Assistant logic.
+## Python automations
 
-### 2. Bypassing Radio-Controlled Units (2.4GHz)
-- **The Challenge:** One model relied on a 2.4GHz remote thermostat, which also required a manual "wake-up" after power-on.
-- **The Solution:** Instead of adding unnecessary complexity (RF bridges/gateways), I applied the same WAGO + Shelly Plug S bypass. This reduced hardware overhead and centralized all control into the Zigbee/Wi-Fi mesh.
+Home Assistant uses the `/config/pyscript/` directory for custom Python automation. Earlier repository documentation identifies `thermostat_sypialnia.py` and `night_optimizer.py`. Updated production thermostat and scheduling files must be exported from the NUC before the repository can be treated as an exact reproduction of the installation.
 
-### 3. Why This Approach?
-- **Reliability:** Hardware-level bypasses eliminate the "state-mismatch" common in software-only integrations.
-- **Accuracy:** Built-in sensors showed a **1-3°C discrepancy** due to casing heat. External Sonoff sensors provide true ambient data, critical for precise Data Engineering analysis.
-- **Data Uniformity:** Every heater now reports power consumption via Shelly Plug S, providing a consistent schema for my future InfluxDB data pipeline.
-- **Abstraction:** All heaters, regardless of original tech, are now identical entities in Home Assistant and my Python scripts.
+Do not deploy the older repository scripts over the running configuration without a review, backup and validation.
 
+## Data pipeline
 
-## 🏗️ Tech Stack & Architecture
-- **Language:** Python (Pyscript for custom automation logic)
-- **Home Lab:** Intel NUC DN2820FYK (Linux Mint XFCE)
-- **Data Integration:** Home Assistant, Zigbee2MQTT
-- **Sensors & Actuators:** 
-  - **Sonoff SNZB-02D**: Primary Zigbee LCD sensors for multi-room monitoring.
-  - **Xiaomi LYWSD03MMC**: Legacy sensor used for initial bedroom setup.
-  - **Shelly Plug S MTR Gen3**: Power monitoring & actuator via Wi-Fi.
-  - **Sonoff Zigbee 3.0 USB Dongle Plus (ZBDongle-E)**: Central Zigbee coordinator.
-- **Infrastructure:** Docker (Planned: InfluxDB + Grafana for historical analysis).
+1. **Ingestion:** Room environmental measurements and Shelly power/energy telemetry.
+2. **Processing:** Home Assistant state management, configurable temperature bands and scheduling.
+3. **Storage:** InfluxDB time-series data.
+4. **Analysis:** Heating runtime, energy consumption, temperature trends and weather-adjusted comparisons.
+5. **Validation:** Compare measured energy use and thermal comfort before and after changes. Report actual results only after the validation period.
 
-## 🐍 Python Automations (`/config/pyscript/`)
-The system uses a hybrid approach: **Home Assistant Input Helpers** (Global Variables) allow for easy UI adjustments of temperature thresholds, while **Python scripts** handle the complex logic:
-- **`thermostat_sypialnia.py`**: Manages real-time heating states.
-- **`night_optimizer.py`**: Implements energy-saving setbacks during sleep cycles.
+## Safety and deployment
 
-## 📈 Data Pipeline Goals
-1. **Ingestion:** Real-time data collection from Zigbee and Wi-Fi devices.
-2. **Processing:** Python-based state management and energy optimization.
-3. **Storage (In Progress):** Implementation of InfluxDB for time-series data storage.
-4. **Visualization (Planned):** Grafana dashboards for power vs. temperature trend analysis.
+This is a documentation and software project, not an electrical modification guide. Use properly rated equipment and retain independent manufacturer-required electrical and thermal protections. Home Assistant and Pyscript are not substitutes for those protections. Electrical modifications should be assessed by a qualified professional.
 
-## 🚀 How to Run
--🚧 Work on this section in progress. 
+Production credentials, private network addresses, device identifiers, raw household telemetry and Home Assistant storage files should not be published. Review repository history separately for any previously committed secrets.
+
+## Roadmap
+
+- Synchronize the five room thermostat scripts and scheduling logic with the verified NUC configuration.
+- Complete the current thermostat validation and document measured energy results.
+- Evaluate presence-based ECO modes, open-window detection and centralized diagnostics after validation.
+
+## How to run
+
+Installation instructions and sanitized example configuration are pending synchronization with the production files. The current repository is not yet a verified deployable snapshot.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
