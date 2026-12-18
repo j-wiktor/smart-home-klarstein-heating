@@ -35,7 +35,7 @@ def bathroom_thermostat_control():
         target_min, target_max = 18.5, 19.0
         mode = "NIGHT"
     else:
-        target_min, target_max = 20.0, 21.0
+        target_min, target_max = 19.0, 19.5
         mode = "DAY"
 
     # Zabezpieczenia Shelly
