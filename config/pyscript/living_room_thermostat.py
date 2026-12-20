@@ -3,20 +3,19 @@ import datetime
 import math
 
 # Encje salonu
-SENSOR_TEMP = "sensor.temperature_humidity_sensor_68ff_temperatura"
-SENSOR_HUM = "sensor.temperature_humidity_sensor_68ff_wilgotnosc"
+SENSOR_TEMP = "sensor.temperature_sensor_salon"
+SENSOR_HUM = "sensor.humidity_sensor_salon"
 
 MIN_HELPER = "input_number.temp_min_salon"
 MAX_HELPER = "input_number.temp_max_salon"
 
-HEATER = "switch.shelly_promiennik"
-OLD_AUTOMATION = "automation.termostat_salon"
+HEATER = "switch.shelly_salon"
 
 ALARMS = [
-    "binary_sensor.shelly_promiennik_przeciazenie_mocowe",
-    "binary_sensor.shelly_promiennik_przeciazenie_pradowe",
-    "binary_sensor.shelly_promiennik_przegrzanie",
-    "binary_sensor.shelly_promiennik_przepiecie"
+    "binary_sensor.shelly_salon_przeciazenie_mocowe",
+    "binary_sensor.shelly_salon_przeciazenie_pradowe",
+    "binary_sensor.shelly_salon_przegrzanie",
+    "binary_sensor.shelly_salon_przepiecie"
 ]
 
 humidity_since = None
@@ -25,17 +24,9 @@ humidity_alert = False
 
 # 1. TERMOSTAT SALONU
 
-@state_trigger(SENSOR_TEMP, OLD_AUTOMATION, *ALARMS)
+@state_trigger(SENSOR_TEMP, *ALARMS)
 @time_trigger("startup", "cron(* * * * *)")
 def living_room_thermostat_control():
-
-    # Zabezpieczenie przed konfliktem automatyzacji
-    if not state.exist(OLD_AUTOMATION):
-        log.error("SALON: Nie znaleziono starej automatyzacji")
-        return
-
-    if state.get(OLD_AUTOMATION) != "off":
-        return
 
     # Harmonogram
     hour = datetime.datetime.now().hour

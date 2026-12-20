@@ -3,14 +3,13 @@ import datetime
 import math
 
 # Encje
-SENSOR_TEMP = "sensor.0xcc36bbfffe808944_temperature"
-SENSOR_HUM = "sensor.0xcc36bbfffe808944_humidity"
+SENSOR_TEMP = "sensor.temperature_sensor_kuchnia"
+SENSOR_HUM = "sensor.humidity_sensor_kuchnia"
 
 MIN_HELPER = "input_number.temp_min_kuchnia"
 MAX_HELPER = "input_number.temp_max_kuchnia"
 
 HEATER = "switch.shelly_kuchnia"
-OLD_AUTOMATION = "automation.termostat_kuchnia"
 
 ALARMS = [
     "binary_sensor.shelly_kuchnia_przeciazenie_mocowe",
@@ -25,14 +24,10 @@ humidity_alert = False
 
 # 1. TERMOSTAT KUCHNI
 
-@state_trigger(SENSOR_TEMP, OLD_AUTOMATION, *ALARMS)
+@state_trigger(SENSOR_TEMP, *ALARMS)
 @time_trigger("startup", "cron(* * * * *)")
 def kitchen_thermostat_control():
 
-    # Zapobieganie konfliktom ze stara automatyzacja
-    if state.exist(OLD_AUTOMATION):
-        if state.get(OLD_AUTOMATION) != "off":
-            return
 
     hour = datetime.datetime.now().hour
 
@@ -47,6 +42,7 @@ def kitchen_thermostat_control():
     # Zabezpieczenia Shelly
     for alarm in ALARMS:
         if not state.exist(alarm) or state.get(alarm) != "off":
+            state.set("pyscript.awaria_kuchnia", alarm)
             service.call("switch", "turn_off", entity_id=HEATER)
             log.error(f"KITCHEN: Safety lock - {alarm}")
             return
@@ -59,10 +55,18 @@ def kitchen_thermostat_control():
             raise ValueError("Invalid temperature")
 
     except (ValueError, TypeError, NameError):
+        state.set("pyscript.awaria_kuchnia", "sensor_error")
         service.call("switch", "turn_off", entity_id=HEATER)
         log.error("KITCHEN: Temperature sensor error")
         return
 
+    # Kontrola komunikacji z Shelly
+    if not state.exist(HEATER) or state.get(HEATER) not in ("on", "off"):
+        state.set("pyscript.awaria_kuchnia", "shelly_unavailable")
+        log.error("KITCHEN: Shelly unavailable")
+        return
+    # Brak wykrytych awarii
+    state.set("pyscript.awaria_kuchnia", "off")
     # Sterowanie grzejnikiem
     if temperature < target_min:
         if state.get(HEATER) == "off":

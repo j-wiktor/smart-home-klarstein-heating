@@ -3,8 +3,8 @@ import datetime
 import math
 
 # Encje
-SENSOR_TEMP = "sensor.0x403802fffe5ad2c4_temperature"
-SENSOR_HUM = "sensor.0x403802fffe5ad2c4_humidity"
+SENSOR_TEMP = "sensor.temperature_sensor_lazienka"
+SENSOR_HUM = "sensor.humidity_sensor_lazienka"
 
 MIN_HELPER = "input_number.temp_min_lazienka"
 MAX_HELPER = "input_number.temp_max_lazienka"
@@ -41,6 +41,7 @@ def bathroom_thermostat_control():
     # Zabezpieczenia Shelly
     for alarm in ALARMS:
         if not state.exist(alarm) or state.get(alarm) != "off":
+            state.set("pyscript.awaria_lazienka", alarm)
             service.call("switch", "turn_off", entity_id=HEATER)
             log.error(f"BATHROOM: Safety lock - {alarm}")
             return
@@ -53,10 +54,18 @@ def bathroom_thermostat_control():
             raise ValueError("Invalid temperature")
 
     except (ValueError, TypeError, NameError):
+        state.set("pyscript.awaria_lazienka", "sensor_error")
         service.call("switch", "turn_off", entity_id=HEATER)
         log.error("BATHROOM: Temperature sensor error")
         return
 
+    # Kontrola komunikacji z Shelly
+    if not state.exist(HEATER) or state.get(HEATER) not in ("on", "off"):
+        state.set("pyscript.awaria_lazienka", "shelly_unavailable")
+        log.error("BATHROOM: Shelly unavailable")
+        return
+    # Brak wykrytych awarii
+    state.set("pyscript.awaria_lazienka", "off")
     # Sterowanie grzejnikiem
     if temperature < target_min:
         if state.get(HEATER) == "off":
