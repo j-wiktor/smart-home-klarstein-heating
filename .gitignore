@@ -229,7 +229,8 @@ zigbee2mqtt_data/configuration.yaml
 # Systemowe
 .DS_Store
 __pycache__/
-*.logconfig/home-assistant_v2.db*
+*.log
+config/home-assistant_v2.db*
 zigbee2mqtt_data/state.json
 
 # Home Assistant database and logs
@@ -239,3 +240,13 @@ home-assistant.log*
 .cloud/
 .cache/
 zigbee2mqtt_data/
+
+/config/custom_components/
+
+
+
+# Local runtime and backups
+/config/.HA_VERSION
+/config/.ha_run.lock
+/config/backups/
+/config/*.bak-*
