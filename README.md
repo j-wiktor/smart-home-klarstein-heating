@@ -1,78 +1,99 @@
-# IoT Smart Heating Control System 🌡️💻
+# Smart Home & Energy Management Platform
 
-## Project Overview
-An automated heating management system designed for **Klarstein Wonderwall** and other infrared heating units from this company. By bypassing producer controll modules you can apply this solutions to any heating plug powered heaters. This project focuses on building a solid data pipeline to monitor environmental conditions and optimize energy consumption using Python and Home Automation tools.
+A locally hosted IoT platform for residential automation, multi-zone electric heating, energy monitoring and time-series analytics. The project applies industrial IT concepts to a real residential installation, combining sensor integration, feedback control, edge computing and data engineering.
 
-## 🏠 Room Configurations & Control Logic
+## Project status
 
-### 🛋️ Living Room ("Salon")
-* **Heater:** Klarstein Wonderwall 1200W (Tuya Wi-Fi). 
-    * *Note:* Built-in sensor is damaged; system uses external telemetry for control.
-* **Sensor:** Xiaomi LYWSD03MMC (Bluetooth).
-* **Power Monitor:** Shelly Plug S Gen3 (Wi-Fi) - *Telemetry only*.
-* **Logic:** Heater is set to a static 38°C (max). Power state is managed via Home Assistant software commands based on external sensor data. Python scripts adjust thresholds for 22:00-06:00 energy saving.
+**December 2026:** Five-room heating control is operational. Python thermostats have replaced legacy YAML heating automations. InfluxDB ingestion is active; automated reporting and predictive analytics are under development.
 
-### 🛏️ Bedroom ("Sypialnia")
-* **Heater:** Klarstein Wonderwall 600W.
-* **Bypass:** Proprietary wired controller removed; hardware-bypassed via **WAGO** direct connection.
-* **Sensor:** Sonoff Zigbee LCD (SNZB-02D).
-* **Actuator:** Shelly Plug S Gen3 (Wi-Fi).
-* **Logic:** "Always-on" hardware state. Total control is outsourced to the Shelly/Sonoff integration. Python script decrases the temperature during night (22:00 - 6:00)
+## System architecture
 
-### 🧪 Workroom ("Pracownia")
-* **Heater:** Klarstein Wonderwall 600W.
-* **Bypass:** 2.4GHz RF remote/thermostat bypassed via **WAGO** direct connection.
-* **Sensor:** Sonoff Zigbee LCD (SNZB-02D).
-* **Actuator:** Shelly Plug S Gen3 (Wi-Fi).
-* **Logic:** Same as Bedroom. Python script for night. 
+```mermaid
+flowchart TD
+    S[Environmental sensors] --> Z[Zigbee2MQTT]
+    Z --> M[Mosquitto MQTT]
+    M --> H[Home Assistant]
+    H --> P[Python thermostats / Pyscript]
+    P --> H
+    H --> A[Shelly actuators]
+    A --> R[Electric heaters]
+    A -->|Power and energy telemetry| H
+    H --> L[Lighting and curtain automation]
+    H --> I[InfluxDB]
+    I --> Q[Flux queries and data exploration]
+```
 
-### 🚀 Roadmap: Future Expansion
-- **Kitchen:** Integration of Klarstein 600W (WAGO bypass planned).
-- **Bathroom:** Integration of 1500W Oil Heater using high-load Shelly relays.
+## Technology stack
 
+| Layer | Technology |
+| --- | --- |
+| Edge server | Intel NUC, Celeron N2820, 8 GB RAM |
+| Operating system | Linux Mint 22.3 |
+| Infrastructure | Docker / Docker Compose |
+| Automation | Home Assistant 2026.12.2 |
+| Control logic | Python / Pyscript 3.0.1 |
+| Messaging | Eclipse Mosquitto, MQTT, Zigbee2MQTT |
+| Field devices | Sonoff sensors, Shelly actuators, Aqara switches |
+| Time-series database | InfluxDB 2.7.12 |
+| Query language | Flux |
+| Remote access | Tailscale |
 
+## Heating subsystem
 
-**Target Role:** Transitioning into **Data Engineering** by applying cost-optimization strategies, energy efficiency logic, and real-time data processing. Learning Python, Linux and Data on real-life enviorment. 
+| Zone | Heating technology | Nominal power |
+| --- | --- | ---: |
+| Living room | Infrared panel | 1,200 W |
+| Bedroom | Infrared panel | 700 W |
+| Workroom | Infrared panel | Approx. 600 W |
+| Kitchen | Infrared panel | 700 W |
+| Bathroom | Oil-filled electric radiator | 1,500 W |
+| **Total** | | **Approx. 4,700 W** |
 
-## 💡 Engineering Decisions: Unified Control Strategy
-The system integrates various Klarstein heater models with different proprietary control methods (capacitive touch, radio frequency, internal thermostats). To ensure a unified and reliable data pipeline, I implemented the following hardware strategies:
+Each room has an independent Python thermostat using temperature feedback, hysteresis and scheduled day/night temperature bands. The current night schedule is 22:00–06:30 local time. Room-specific thresholds are maintained in the source files rather than duplicated here.
 
-### 1. Bypassing Wired/Capacitive Controllers
-- **The Challenge:** Heaters with built-in capacitive buttons required manual interaction (physical button press) every time power was restored. An initial attempt to automate this using Shelly Uni to mimic button presses proved unreliable due to wire-length sensitivity and signal interference.
-- **The Solution:** I modified the internal wiring using WAGO connector to put the units in an **"Always Heat when Powered"** mode. This effectively moved the "intelligence" from the heater's unreliable built-in controller to my centralized Python and Home Assistant logic.
+### Thermal model
 
-### 2. Bypassing Radio-Controlled Units (2.4GHz)
-- **The Challenge:** One model relied on a 2.4GHz remote thermostat, which also required a manual "wake-up" after power-on.
-- **The Solution:** Instead of adding unnecessary complexity (RF bridges/gateways), I applied the same WAGO + Shelly Plug S bypass. This reduced hardware overhead and centralized all control into the Zigbee/Wi-Fi mesh.
+The installation is a useful real-world test environment because individual rooms are thermally coupled. The living room, kitchen and corridor form one connected area; the bedroom and workroom form another. Air exchange between these areas varies with door position. Heat loss through external walls, windows, floors and ceilings affects heating demand. The zones should not be treated as perfectly independent thermal systems.
 
-### 3. Why This Approach?
-- **Reliability:** Hardware-level bypasses eliminate the "state-mismatch" common in software-only integrations.
-- **Accuracy:** Built-in sensors showed a **1-3°C discrepancy** due to casing heat. External Sonoff sensors provide true ambient data, critical for precise Data Engineering analysis.
-- **Data Uniformity:** Every heater now reports power consumption via Shelly Plug S, providing a consistent schema for my future InfluxDB data pipeline.
-- **Abstraction:** All heaters, regardless of original tech, are now identical entities in Home Assistant and my Python scripts.
+### Reliability and safety
 
+The thermostat software includes temperature input validation and heater-off requests when invalid readings are detected. Selected rooms also implement Shelly fault checks and humidity/dew-point diagnostics. Fault coverage is not yet standardized across all rooms.
 
-## 🏗️ Tech Stack & Architecture
-- **Language:** Python (Pyscript for custom automation logic)
-- **Home Lab:** Intel NUC DN2820FYK (Linux Mint XFCE)
-- **Data Integration:** Home Assistant, Zigbee2MQTT
-- **Sensors & Actuators:** 
-  - **Sonoff SNZB-02D**: Primary Zigbee LCD sensors for multi-room monitoring.
-  - **Xiaomi LYWSD03MMC**: Legacy sensor used for initial bedroom setup.
-  - **Shelly Plug S MTR Gen3**: Power monitoring & actuator via Wi-Fi.
-  - **Sonoff Zigbee 3.0 USB Dongle Plus (ZBDongle-E)**: Central Zigbee coordinator.
-- **Infrastructure:** Docker (Planned: InfluxDB + Grafana for historical analysis).
+Software shutdown requests cannot guarantee physical disconnection when communication fails. Properly rated equipment and independent electrical and thermal protections are required. This repository is not an electrical modification guide.
 
-## 🐍 Python Automations (`/config/pyscript/`)
-The system uses a hybrid approach: **Home Assistant Input Helpers** (Global Variables) allow for easy UI adjustments of temperature thresholds, while **Python scripts** handle the complex logic:
-- **`thermostat_sypialnia.py`**: Manages real-time heating states.
-- **`night_optimizer.py`**: Implements energy-saving setbacks during sleep cycles.
+## Home automation
 
-## 📈 Data Pipeline Goals
-1. **Ingestion:** Real-time data collection from Zigbee and Wi-Fi devices.
-2. **Processing:** Python-based state management and energy optimization.
-3. **Storage (In Progress):** Implementation of InfluxDB for time-series data storage.
-4. **Visualization (Planned):** Grafana dashboards for power vs. temperature trend analysis.
+Home Assistant also integrates lighting and motorized curtains. Curtain automation uses sunrise and sunset events. Heating control is maintained separately in Python, avoiding competing legacy YAML thermostats in the running installation.
 
-## 🚀 How to Run
--🚧 Work on this section in progress. 
+## Energy monitoring and data engineering
+
+The platform collects environmental measurements and available Shelly power and energy telemetry into InfluxDB. Flux queries support exploration of temperature trends and energy consumption. Telemetry coverage and data quality must be validated per device.
+
+## Repository structure
+
+```text
+.
+├── config/
+│   ├── automations.yaml
+│   ├── configuration.yaml
+│   └── pyscript/
+│       ├── bathroom_thermostat.py
+│       ├── bedroom_thermostat.py
+│       ├── kitchen_thermostat.py
+│       ├── living_room_thermostat.py
+│       └── workroom_thermostat.py
+├── mosquitto_config/
+├── docker-compose.yml
+├── .gitignore
+└── README.md
+```
+
+The tree above highlights the project-owned source files. The repository documents a real installation, not a turnkey deployment package. Device-specific configuration and dependencies must be reviewed before reuse.
+
+## Engineering focus
+
+This project demonstrates practical integration of edge infrastructure, IoT messaging, Python control logic, time-series storage and operational monitoring. Its long-term objective is to develop a measurable, reliable and extensible energy-management platform using techniques relevant to Industrial IT, building automation and OT/IT integration.
+
+## License
+
+See [LICENSE](LICENSE).
