@@ -4,6 +4,8 @@ import datetime
 # Encje
 SENSOR_TEMP = "sensor.temperature_sensor_pracownia"
 HEATER_SWITCH = "switch.shelly_pracownia"
+WATCHDOG = "pyscript.no_data_pracownia"
+LAST_SEEN = "sensor.temperature_sensor_pracownia_last_seen"
 MIN_TEMP_HELPER = "input_number.temp_min_pracownia"
 MAX_TEMP_HELPER = "input_number.temp_max_pracownia"
 
@@ -15,7 +17,7 @@ ALARMS = [
     "binary_sensor.shelly_pracownia_przepiecie"
 ]
 
-@state_trigger(SENSOR_TEMP, *ALARMS)
+@state_trigger(SENSOR_TEMP, WATCHDOG, LAST_SEEN, *ALARMS)
 @time_trigger("startup", "cron(* * * * *)")
 def workroom_thermostat_control():
 
@@ -36,6 +38,41 @@ def workroom_thermostat_control():
             service.call("switch", "turn_off", entity_id=HEATER_SWITCH)
             log.error(f"WORKROOM: Safety lock - {alarm}")
             return
+
+    # Zabezpieczenie świeżości danych
+    try:
+        watchdog_status = state.get(WATCHDOG)
+        sensor = state.get(SENSOR_TEMP)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        age = (now - sensor.last_reported).total_seconds()
+        last_seen = datetime.datetime.fromisoformat(
+            str(state.get(LAST_SEEN))
+        )
+
+        communication_age = (
+            now - last_seen
+        ).total_seconds()
+
+        if not 0 <= communication_age < 900:
+            raise ValueError("Communication expired")
+
+        if watchdog_status not in ("ok", "warning"):
+            raise ValueError("Watchdog blocked")
+
+        if not 0 <= age < 900:
+            raise ValueError("Temperature report expired")
+
+    except Exception:
+        state.set(
+            "pyscript.awaria_pracownia",
+            "watchdog_lock"
+        )
+        service.call(
+            "switch", "turn_off",
+            entity_id=HEATER_SWITCH
+        )
+        log.error("WORKROOM: Watchdog safety lock")
+        return
 
     # 2. Zabezpieczenie czujnika temperatury
     try:

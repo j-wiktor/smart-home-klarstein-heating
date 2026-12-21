@@ -31,6 +31,25 @@ def get_sensor_age(entity):
     except Exception:
         return None
 
+def get_last_seen_age(entity):
+    try:
+        if not state.exist(entity):
+            return None
+
+        timestamp = datetime.datetime.fromisoformat(
+            str(state.get(entity))
+        )
+
+        now = datetime.datetime.now(datetime.timezone.utc)
+        age = (now - timestamp).total_seconds()
+
+        if age < 0:
+            return None
+
+        return int(age)
+
+    except Exception:
+        return None
 
 @time_trigger("startup", "cron(* * * * *)")
 def no_data_safety():
@@ -39,7 +58,19 @@ def no_data_safety():
         sensor = f"sensor.temperature_sensor_{room}"
         diagnostic = f"pyscript.no_data_{room}"
 
-        age = get_sensor_age(sensor)
+        report_age = get_sensor_age(sensor)
+        last_seen_age = None
+        age = report_age
+
+        if room == "pracownia":
+            last_seen_age = get_last_seen_age(
+                "sensor.temperature_sensor_pracownia_last_seen"
+            )
+
+            if report_age is None or last_seen_age is None:
+                age = None
+            else:
+                age = max(report_age, last_seen_age)
 
         if age is None:
             status = "sensor_error"
@@ -72,10 +103,12 @@ def no_data_safety():
             new_attributes={
                 "sensor": sensor,
                 "age_seconds": age,
+		"report_age_seconds": report_age,
+                "last_seen_age_seconds": last_seen_age,
                 "rssi_age_seconds": rssi_age,
                 "warning_timeout": WARNING_TIMEOUT,
                 "block_timeout": BLOCK_TIMEOUT,
-                "diagnostic_only": True,
+                "diagnostic_only": room != "pracownia",
             },
         )
 
