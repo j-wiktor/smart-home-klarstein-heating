@@ -4,6 +4,8 @@ SENSOR_TEMP = "sensor.temperature_sensor_sypialnia"
 MIN_TEMP_HELPER = "input_number.temp_min_sypialnia"
 MAX_TEMP_HELPER = "input_number.temp_max_sypialnia"
 HEATER_SWITCH = "switch.shelly_sypialnia"
+WATCHDOG = "pyscript.no_data_sypialnia"
+LAST_SEEN= "sensor.temperature_sensor_sypialnia_last_seen"
 
 ALARMS = [
     "binary_sensor.shelly_sypialnia_przeciazenie_mocowe",
@@ -12,7 +14,7 @@ ALARMS = [
     "binary_sensor.shelly_sypialnia_przepiecie"
 ]
 
-@state_trigger(SENSOR_TEMP, *ALARMS)
+@state_trigger(SENSOR_TEMP, WATCHDOG, LAST_SEEN,  *ALARMS)
 @time_trigger("startup", "cron(* * * * *)")
 def bedroom_thermostat_control():
 
@@ -33,6 +35,37 @@ def bedroom_thermostat_control():
             service.call("switch", "turn_off", entity_id=HEATER_SWITCH)
             log.error(f"BEDROOM: Safety lock - {alarm}")
             return
+
+    # Zabezpieczenie watchdog
+    try:
+        watchdog_status = state.get(WATCHDOG)
+
+        if watchdog_status not in ("ok", "warning"):
+            raise ValueError("Watchdog lock")
+
+        now = datetime.datetime.now(datetime.timezone.utc)
+
+        report_age = (
+            now - state.get(SENSOR_TEMP).last_reported
+        ).total_seconds()
+
+        last_seen = datetime.datetime.fromisoformat(
+            str(state.get(LAST_SEEN))
+        )
+
+        last_seen_age = (now - last_seen).total_seconds()
+
+        if not 0 <= report_age < 900:
+            raise ValueError("Temperature data stale")
+
+        if not 0 <= last_seen_age < 900:
+            raise ValueError("Communication lost")
+
+    except Exception as e:
+        state.set("pyscript.awaria_sypialnia", "watchdog_lock")
+        service.call("switch", "turn_off", entity_id=HEATER_SWITCH)
+        log.error(f"BEDROOM: Watchdog lock - {e}")
+        return
 
     # 2. Zabezpieczenie czujnika
     try:
