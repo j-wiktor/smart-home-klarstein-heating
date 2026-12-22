@@ -7,6 +7,7 @@ ROOMS = [
     "pracownia",
     "kuchnia",
     "lazienka",
+    "zewnatrz",
 ]
 
 WARNING_TIMEOUT = 600
@@ -62,7 +63,7 @@ def no_data_safety():
         last_seen_age = None
         age = report_age
 
-        if room in ("pracownia", "sypialnia"):
+        if room in ("pracownia", "sypialnia", "zewnatrz"):
             last_seen_age = get_last_seen_age(
                 f"sensor.temperature_sensor_{room}_last_seen"
             )
