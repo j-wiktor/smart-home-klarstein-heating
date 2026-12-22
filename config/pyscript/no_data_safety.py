@@ -63,7 +63,7 @@ def no_data_safety():
         last_seen_age = None
         age = report_age
 
-        if room in ("pracownia", "sypialnia", "zewnatrz"):
+        if room in ("pracownia", "sypialnia", "zewnatrz", "kuchnia"):
             last_seen_age = get_last_seen_age(
                 f"sensor.temperature_sensor_{room}_last_seen"
             )
@@ -108,7 +108,7 @@ def no_data_safety():
                 "rssi_age_seconds": rssi_age,
                 "warning_timeout": WARNING_TIMEOUT,
                 "block_timeout": BLOCK_TIMEOUT,
-                "diagnostic_only": room not in ("pracownia", "sypialnia"),
+                "diagnostic_only": room not in ("pracownia", "sypialnia", "kuchnia"),
             },
         )
 

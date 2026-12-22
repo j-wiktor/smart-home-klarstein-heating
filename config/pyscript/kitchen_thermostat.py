@@ -10,7 +10,8 @@ MIN_HELPER = "input_number.temp_min_kuchnia"
 MAX_HELPER = "input_number.temp_max_kuchnia"
 
 HEATER = "switch.shelly_kuchnia"
-
+WATCHDOG = "pyscript.no_data_kuchnia"
+LAST_SEEN = "sensor.temperature_sensor_kuchnia_last_seen"
 ALARMS = [
     "binary_sensor.shelly_kuchnia_przeciazenie_mocowe",
     "binary_sensor.shelly_kuchnia_przeciazenie_pradowe",
@@ -24,7 +25,7 @@ humidity_alert = False
 
 # 1. TERMOSTAT KUCHNI
 
-@state_trigger(SENSOR_TEMP, *ALARMS)
+@state_trigger(SENSOR_TEMP, WATCHDOG, LAST_SEEN, *ALARMS)
 @time_trigger("startup", "cron(* * * * *)")
 def kitchen_thermostat_control():
 
@@ -46,6 +47,36 @@ def kitchen_thermostat_control():
             service.call("switch", "turn_off", entity_id=HEATER)
             log.error(f"KITCHEN: Safety lock - {alarm}")
             return
+    # Zabezpieczenie watchdog
+    try:
+        watchdog_status = state.get(WATCHDOG)
+
+        if watchdog_status not in ("ok", "warning"):
+            raise ValueError("Watchdog lock")
+
+        now = datetime.datetime.now(datetime.timezone.utc)
+
+        report_age = (
+            now - state.get(SENSOR_TEMP).last_reported
+        ).total_seconds()
+
+        last_seen = datetime.datetime.fromisoformat(
+            str(state.get(LAST_SEEN))
+        )
+
+        last_seen_age = (now - last_seen).total_seconds()
+
+        if not 0 <= report_age < 900:
+            raise ValueError("Temperature data stale")
+
+        if not 0 <= last_seen_age < 900:
+            raise ValueError("Communication lost")
+
+    except Exception as e:
+        state.set("pyscript.awaria_kuchnia", "watchdog_lock")
+        service.call("switch", "turn_off", entity_id=HEATER)
+        log.error(f"KITCHEN: Watchdog lock - {e}")
+        return
 
     # Zabezpieczenie czujnika temperatury
     try:
