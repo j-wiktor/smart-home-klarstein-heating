@@ -1,4 +1,3 @@
-
 import datetime
 
 ROOMS = [
@@ -27,10 +26,14 @@ def get_sensor_age(entity):
         now = datetime.datetime.now(datetime.timezone.utc)
         age = (now - sensor.last_reported).total_seconds()
 
-        return max(0, int(age))
+        if age < 0:
+            return None
+
+        return int(age)
 
     except Exception:
         return None
+
 
 def get_last_seen_age(entity):
     try:
@@ -52,6 +55,7 @@ def get_last_seen_age(entity):
     except Exception:
         return None
 
+
 @time_trigger("startup", "cron(* * * * *)")
 def no_data_safety():
 
@@ -60,17 +64,15 @@ def no_data_safety():
         diagnostic = f"pyscript.no_data_{room}"
 
         report_age = get_sensor_age(sensor)
-        last_seen_age = None
-        age = report_age
 
-        if room in ("pracownia", "sypialnia", "zewnatrz", "kuchnia", "lazienka"):
-            last_seen_age = get_last_seen_age(
-                f"sensor.temperature_sensor_{room}_last_seen"
-            )
-            if report_age is None or last_seen_age is None:
-                age = None
-            else:
-                age = max(report_age, last_seen_age)
+        last_seen_age = get_last_seen_age(
+            f"sensor.temperature_sensor_{room}_last_seen"
+        )
+
+        if report_age is None or last_seen_age is None:
+            age = None
+        else:
+            age = max(report_age, last_seen_age)
 
         if age is None:
             status = "sensor_error"
@@ -80,16 +82,6 @@ def no_data_safety():
             status = "warning"
         else:
             status = "ok"
-
-        rssi_age = None
-
-        if room == "salon":
-            rssi_age = get_sensor_age(
-                "sensor.signal_strength_salon"
-            )
-
-            if rssi_age is None or rssi_age >= BLOCK_TIMEOUT:
-                status = "communication_lost"
 
         previous = (
             state.get(diagnostic)
@@ -103,12 +95,11 @@ def no_data_safety():
             new_attributes={
                 "sensor": sensor,
                 "age_seconds": age,
-		"report_age_seconds": report_age,
+                "report_age_seconds": report_age,
                 "last_seen_age_seconds": last_seen_age,
-                "rssi_age_seconds": rssi_age,
                 "warning_timeout": WARNING_TIMEOUT,
                 "block_timeout": BLOCK_TIMEOUT,
-                "diagnostic_only": room not in ("pracownia", "sypialnia", "kuchnia", "lazienka"),
+                "diagnostic_only": room in  "zewnatrz",
             },
         )
 

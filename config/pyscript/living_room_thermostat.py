@@ -1,8 +1,7 @@
-
 import datetime
 import math
 
-# Encje salonu
+# Encje
 SENSOR_TEMP = "sensor.temperature_sensor_salon"
 SENSOR_HUM = "sensor.humidity_sensor_salon"
 
@@ -10,6 +9,8 @@ MIN_HELPER = "input_number.temp_min_salon"
 MAX_HELPER = "input_number.temp_max_salon"
 
 HEATER = "switch.shelly_salon"
+WATCHDOG = "pyscript.no_data_salon"
+LAST_SEEN = "sensor.temperature_sensor_salon_last_seen"
 
 ALARMS = [
     "binary_sensor.shelly_salon_przeciazenie_mocowe",
@@ -24,13 +25,13 @@ humidity_alert = False
 
 # 1. TERMOSTAT SALONU
 
-@state_trigger(SENSOR_TEMP, *ALARMS)
+@state_trigger(SENSOR_TEMP, WATCHDOG, LAST_SEEN, *ALARMS)
 @time_trigger("startup", "cron(* * * * *)")
 def living_room_thermostat_control():
 
-    # Harmonogram
     hour = datetime.datetime.now().hour
 
+    # Harmonogram
     if hour >= 22 or hour < 6:
         target_min, target_max = 18.5, 19.0
         mode = "NIGHT"
@@ -38,21 +39,46 @@ def living_room_thermostat_control():
         target_min, target_max = 20.0, 20.5
         mode = "DAY"
 
-    # Kontrola alarmow Shelly
+    # Zabezpieczenia Shelly
     for alarm in ALARMS:
         if not state.exist(alarm) or state.get(alarm) != "off":
-
             state.set("pyscript.awaria_salon", alarm)
-
-            service.call(
-                "switch", "turn_off",
-                entity_id=HEATER
-            )
-
+            service.call("switch", "turn_off", entity_id=HEATER)
             log.error(f"SALON: Safety lock - {alarm}")
             return
 
-    # Kontrola czujnika temperatury
+    # Zabezpieczenie watchdog
+    try:
+        watchdog_status = state.get(WATCHDOG)
+
+        if watchdog_status not in ("ok", "warning"):
+            raise ValueError("Watchdog lock")
+
+        now = datetime.datetime.now(datetime.timezone.utc)
+
+        report_age = (
+            now - state.get(SENSOR_TEMP).last_reported
+        ).total_seconds()
+
+        last_seen = datetime.datetime.fromisoformat(
+            str(state.get(LAST_SEEN))
+        )
+
+        last_seen_age = (now - last_seen).total_seconds()
+
+        if not 0 <= report_age < 900:
+            raise ValueError("Temperature data stale")
+
+        if not 0 <= last_seen_age < 900:
+            raise ValueError("Communication lost")
+
+    except Exception as e:
+        state.set("pyscript.awaria_salon", "watchdog_lock")
+        service.call("switch", "turn_off", entity_id=HEATER)
+        log.error(f"SALON: Watchdog lock - {e}")
+        return
+
+    # Zabezpieczenie czujnika temperatury
     try:
         temperature = float(state.get(SENSOR_TEMP))
 
@@ -60,21 +86,15 @@ def living_room_thermostat_control():
             raise ValueError("Invalid temperature")
 
     except (ValueError, TypeError, NameError):
-
         state.set("pyscript.awaria_salon", "sensor_error")
-
-        service.call(
-            "switch", "turn_off",
-            entity_id=HEATER
-        )
-
-        log.error("SALON: Blad czujnika temperatury")
+        service.call("switch", "turn_off", entity_id=HEATER)
+        log.error("SALON: Temperature sensor error")
         return
 
     # Kontrola komunikacji z Shelly
-    if state.get(HEATER) not in ("on", "off"):
+    if not state.exist(HEATER) or state.get(HEATER) not in ("on", "off"):
         state.set("pyscript.awaria_salon", "shelly_unavailable")
-        log.error("SALON: Brak komunikacji z Shelly")
+        log.error("SALON: Shelly unavailable")
         return
 
     # Brak wykrytych awarii
@@ -82,23 +102,13 @@ def living_room_thermostat_control():
 
     # Sterowanie grzejnikiem
     if temperature < target_min:
-
         if state.get(HEATER) == "off":
-            service.call(
-                "switch", "turn_on",
-                entity_id=HEATER
-            )
-
+            service.call("switch", "turn_on", entity_id=HEATER)
             log.info(f"SALON: {mode} - ON ({temperature} C)")
 
     elif temperature >= target_max:
-
-        if state.get(HEATER) == "on":
-            service.call(
-                "switch", "turn_off",
-                entity_id=HEATER
-            )
-
+        if state.get(HEATER) != "off":
+            service.call("switch", "turn_off", entity_id=HEATER)
             log.info(f"SALON: {mode} - OFF ({temperature} C)")
 
     # Synchronizacja pomocnikow
@@ -118,7 +128,7 @@ def living_room_thermostat_control():
             )
 
     except (ValueError, TypeError, NameError):
-        log.warning("SALON: Blad odczytu pomocnikow")
+        log.warning("SALON: Helper unavailable")
 
 
 # 2. MONITOROWANIE WILGOTNOSCI
@@ -141,15 +151,9 @@ def living_room_humidity_control():
             raise ValueError("Invalid temperature")
 
     except (ValueError, TypeError, NameError):
-
         humidity_since = None
         humidity_alert = False
-
-        state.set(
-            "pyscript.punkt_rosy_salon",
-            "unavailable"
-        )
-
+        state.set("pyscript.punkt_rosy_salon", "unavailable")
         return
 
     # Obliczanie punktu rosy
@@ -194,9 +198,8 @@ def living_room_humidity_control():
                 notification_id="living_room_humidity"
             )
 
-            log.warning(f"SALON: Wysoka wilgotnosc ({humidity}%)")
+            log.warning(f"SALON: High humidity ({humidity}%)")
 
     else:
         humidity_since = None
         humidity_alert = False
-
