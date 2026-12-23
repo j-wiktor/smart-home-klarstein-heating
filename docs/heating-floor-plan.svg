@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="650" viewBox="0 0 900 650" role="img" aria-labelledby="title desc">
+  <title id="title">Apartment heating zones</title>
+  <desc id="desc">Schematic, not to scale: bedroom and workroom on the left, living room on the right, kitchen below the workroom, corridor and bathroom below the living room. A passage runs underneath the bedroom, workroom and kitchen.</desc>
+  <defs>
+    <pattern id="passage" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <path d="M0 0V12" stroke="#61a4c4" stroke-width="2" opacity=".38"/>
+    </pattern>
+    <style>
+      text { font-family: Arial, sans-serif; fill: #20394c; }
+      .room { font-size: 22px; font-weight: bold; }
+      .detail { font-size: 16px; }
+      .wall { fill: none; stroke: #31495c; stroke-width: 6; stroke-linejoin: round; }
+      .door { fill: none; stroke: #8395a3; stroke-width: 2; }
+      .open { fill: none; stroke: #8395a3; stroke-width: 2; stroke-dasharray: 8 6; }
+    </style>
+  </defs>
+  <rect width="900" height="650" rx="12" fill="#f3f7fa"/>
+  <text x="40" y="45" font-size="29" font-weight="bold">Apartment heating zones</text>
+  <text x="40" y="70" class="detail">Functional schematic · not to scale</text>
+  <g transform="translate(-43,-130)">
+    <rect x="83" y="221" width="437" height="159" fill="#edf0fa"/>
+    <rect x="83" y="380" width="437" height="156" fill="#fff3df"/>
+    <rect x="520" y="221" width="348" height="315" fill="#e9f1fb"/>
+    <rect x="83" y="536" width="342" height="209" fill="#edf5e6"/>
+    <rect x="425" y="536" width="252" height="91" fill="#f2f5f6"/>
+    <rect x="425" y="627" width="252" height="118" fill="#e8f4f4"/>
+    <rect x="133" y="221" width="183" height="524" fill="url(#passage)" />
+    <path d="M83 221H868V536H677V745H83Z" class="wall"/>
+    <path d="M83 380H294M365 380H520M520 221V280M520 340V536M83 536H142M202 536H520M425 627H539M599 627H677M425 627V745" class="wall"/>
+    <path d="M294 380H365M520 536H677M425 536V627" class="open"/>
+    <path d="M520 340H460M520 280A60 60 0 0 0 460 340M202 536V476M142 536A60 60 0 0 1 202 476M539 627V567M599 627A60 60 0 0 0 539 567" class="door"/>
+    <path d="M155 221H319M625 221H792M155 745H319" stroke="#fff" stroke-width="9"/>
+    <path d="M155 221H319M625 221H792M155 745H319" stroke="#4295bb" stroke-width="3"/>
+    <text x="100" y="258" class="room">Bedroom</text>
+    <text x="100" y="284" class="detail">IR · 700 W</text>
+    <text x="100" y="418" class="room">Workroom</text>
+    <text x="100" y="444" class="detail">IR · approx. 600 W</text>
+    <text x="547" y="264" class="room">Living room</text>
+    <text x="547" y="290" class="detail">IR · 1,200 W</text>
+    <text x="100" y="578" class="room">Kitchen</text>
+    <text x="100" y="604" class="detail">IR · 700 W</text>
+    <text x="442" y="582" class="detail">Corridor</text>
+    <text x="442" y="660" class="room">Bathroom</text>
+    <text x="442" y="685" class="detail">Oil-filled radiator</text>
+    <text x="442" y="708" class="detail">1,500 W</text>
+    <g transform="translate(695,566)">
+      <rect width="155" height="26" fill="url(#passage)" stroke="#61a4c4" rx="3"/>
+      <text x="0" y="48" font-size="14">Open passage below</text>
+      <text x="0" y="69" font-size="14">the marked rooms</text>
+      <path d="M0 95H35" class="open"/>
+      <text x="0" y="117" font-size="14">Open connection</text>
+    </g>
+  </g>
+  <text x="40" y="638" font-size="13">Schematic based on the existing thermal layout; room dimensions and passage width are approximate.</text>
+</svg>
