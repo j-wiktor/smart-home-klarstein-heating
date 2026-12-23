@@ -4,7 +4,7 @@ A locally hosted IoT platform for residential automation, multi-zone electric he
 
 ## Project status
 
-**December 2026:** Five-room heating control is operational. Python thermostats have replaced legacy YAML heating automations, and entity identifiers and thermostat fault reporting have been standardized. Outdoor temperature and humidity monitoring is operational. A shared sensor-freshness watchdog monitors all six sensing locations; thermostat lockout is currently enabled in the bedroom and workroom. InfluxDB ingestion is active; automated reporting and predictive analytics are under development.
+**December 2026:** Five-room heating control is operational. Python thermostats have replaced legacy YAML heating automations, and entity identifiers and thermostat fault reporting have been standardized. Outdoor temperature and humidity monitoring is operational. All six sensing locations now use Zigbee and a shared sensor-freshness watchdog. Watchdog-based heating lockout is enabled in all five heating zones; the outdoor sensor is monitored for diagnostics only. InfluxDB ingestion is active; automated reporting and predictive analytics are under development.
 
 ## System architecture
 
@@ -13,7 +13,6 @@ flowchart TD
     S[Indoor and outdoor Zigbee sensors] --> Z[Zigbee2MQTT]
     Z --> M[Mosquitto MQTT]
     M --> H[Home Assistant]
-    B[Living room Bluetooth sensor] --> H
     H --> W[Sensor freshness watchdog]
     W -->|Diagnostic states| H
     H --> P[Python thermostats / Pyscript]
@@ -36,7 +35,7 @@ flowchart TD
 | Automation | Home Assistant 2026.12.2 |
 | Control logic | Python / Pyscript 3.0.1 |
 | Messaging | Eclipse Mosquitto, MQTT, Zigbee2MQTT |
-| Field devices | Sonoff Zigbee sensors, Xiaomi Bluetooth sensor, Shelly actuators, Aqara switches |
+| Field devices | SONOFF Zigbee temperature/humidity sensors, Shelly actuators, Aqara switches |
 | Time-series database | InfluxDB 2.7.12 |
 | Query language | Flux |
 | Remote access | Tailscale |
@@ -54,6 +53,12 @@ flowchart TD
 
 Each room has an independent Python thermostat using temperature feedback, hysteresis and scheduled day/night temperature bands. The current night schedule is 22:00–06:00 local time. Room-specific thresholds are maintained in the source files rather than duplicated here.
 
+### Architecture decisions: local and standardized heater control
+
+The original heating integration depended on the heaters' built-in Tuya interfaces. In this installation, expiration of the integration key resulted in loss of remote heater control following a power interruption or server restart. This exposed a dependency on vendor-specific authentication and recovery behavior that was undesirable for a heating control system.
+
+The heating control path was therefore migrated to local Shelly switching hardware, bypassing reliance on the built-in Tuya integration for normal heater switching. All five zones now share a consistent actuator interface and Python thermostat logic, including power telemetry and available hardware alarm states. The design prioritizes local operation, replaceable components and predictable recovery over reliance on vendor credentials or cloud services. This describes the observed installation-specific failure and design response, not a general claim about all Tuya products. Physical heater operation and independent electrical and thermal protections still need to be verified.
+
 ### Thermal model
 
 The installation is a useful real-world test environment because individual rooms are thermally coupled. The living room, kitchen and corridor form one connected area; the bedroom and workroom form another. Air exchange between these areas varies with door position. Heat loss through external walls, windows, floors and ceilings affects heating demand. The zones should not be treated as perfectly independent thermal systems.
@@ -70,28 +75,54 @@ All five thermostats now share a baseline of temperature validation, Shelly alar
 - `warning`: age from 600 seconds up to the 900-second threshold.
 - `sensor_stale`: age at or above 900 seconds.
 - `sensor_error`: required sensor or timestamp data unavailable.
-- `communication_lost`: missing or expired Bluetooth RSSI reports in the living room.
 
-For the workroom, bedroom and outdoor sensor, the effective age is the greater of Home Assistant's `last_reported` age and the Zigbee2MQTT `last_seen` age. This helps identify communication loss even when a bridge restart refreshes Home Assistant's report timestamp without a new device message. `last_seen` indicates device communication, not necessarily a new temperature measurement; cached temperature values remain a limitation.
+For all six sensing locations, the effective age is the greater of Home Assistant's `last_reported` age and the Zigbee2MQTT `last_seen` age. This helps identify communication loss even when a bridge restart refreshes Home Assistant's report timestamp without a new device message. `last_seen` indicates device communication, not necessarily a new temperature measurement; cached temperature values remain a limitation.
 
 | Location | Freshness checks | Watchdog response |
 | --- | --- | --- |
-| Bedroom, workroom | HA report + Zigbee last seen | Thermostat lockout and heater-off request |
-| Kitchen, bathroom | HA report | Diagnostics only |
-| Living room | HA report + Bluetooth RSSI | Diagnostics only |
+| All five indoor zones | HA report + Zigbee last seen | Thermostat lockout and heater-off request |
 | Outdoors | HA report + Zigbee last seen | Diagnostics only |
 
-The bedroom and workroom thermostats also check both timestamps directly before normal heater control. A warning does not by itself block heating; an invalid or expired report does. Normal hysteresis control resumes when valid data and the other fault checks permit it.
+All five thermostats also check both timestamps directly before normal heater control. A warning does not by itself block heating; an invalid or expired report does. Normal hysteresis control resumes when valid data and the other fault checks permit it.
 
-Manual fault-injection tests using sensor battery removal verified lockout and recovery in the bedroom and workroom. A separate Zigbee2MQTT restart test in the workroom verified that an old `last_seen` timestamp prevented a falsely refreshed HA report from clearing the lockout. Outdoor sensor communication-loss detection and recovery have also been observed. The remaining heating zones are not yet connected to the freshness lockout.
+### Validation and testing
+
+Manual fault-injection tests using sensor battery removal verified lockout and recovery in the bedroom, workroom, kitchen and bathroom. A separate Zigbee2MQTT restart test in the workroom verified that an old `last_seen` timestamp prevented a falsely refreshed HA report from clearing the lockout. Outdoor sensor communication-loss detection and recovery have also been observed.
+
+Normal operation of the migrated living room sensor and its watchdog integration was verified using live temperature, report age, communication age, diagnostic mode, fault state and actuator state. A separate physical lockout and recovery result for the living room has not been recorded.
 
 Software shutdown requests cannot guarantee physical disconnection when communication fails. Properly rated equipment and independent electrical and thermal protections are required. This repository is not an electrical modification guide.
 
 ## Environmental monitoring
 
-The indoor sensor network currently consists of four SONOFF SNZB-02D Zigbee temperature/humidity sensors and a Xiaomi Bluetooth sensor in the living room. A SONOFF SNZB-02WD (IP65) temperature/humidity sensor has been added outdoors, in a sheltered location, to provide an external environmental reference for future heat-loss and energy-consumption analysis. Its watchdog reports communication faults without controlling the heaters.
+The indoor sensor network consists of five SONOFF SNZB-02D Zigbee temperature/humidity sensors. A SONOFF SNZB-02WD (IP65) temperature/humidity sensor has been added outdoors, in a sheltered location, to provide an external environmental reference for future heat-loss and energy-consumption analysis. Its watchdog reports communication faults without controlling the heaters.
 
-The Zigbee temperature sensors use configured reporting intervals and the MQTT discovery option `force_update` to improve visibility of unchanged readings in Home Assistant. Actual reporting cadence is monitored rather than assumed to be guaranteed.
+### Sensor migration and reporting standardization
+
+The living room's Xiaomi Bluetooth sensor was replaced with a SONOFF SNZB-02D because its differing reporting cadence repeatedly exceeded the shared freshness thresholds. Maintaining separate Bluetooth RSSI checks and device-specific freshness logic increased implementation and maintenance complexity. Migrating to the same indoor sensor model allowed the Bluetooth-specific watchdog branch to be removed and communication monitoring to be unified without raising the existing warning or lockout thresholds.
+
+The target Zigbee reporting configuration is:
+
+| Parameter | Temperature | Relative humidity |
+| --- | ---: | ---: |
+| Minimum reporting interval | 10 s | 10 s |
+| Maximum reporting interval | 300 s | 300 s |
+| Reportable change | 0.1 °C | 1 percentage point |
+
+Temperature entities use the MQTT discovery option `force_update: true`, Zigbee2MQTT exposes `last_seen: ISO_8601`, and `cache_state_send_on_startup: false` disables startup publication of cached state. Both HA report age and the Zigbee communication timestamp are checked; neither guarantees that every incoming message contains an independently fresh temperature measurement. Actual reporting cadence is monitored rather than assumed to be guaranteed.
+
+### Known issue: reporting configuration reset after battery replacement
+
+Log analysis on 22 December 2026 identified unexpected watchdog activations associated with extended reporting intervals. In a reproducible test on an indoor SONOFF SNZB-02D (firmware 2.3.0), battery removal and reinsertion reverted the configured reporting parameters to their defaults. The temperature maximum reporting interval returned to 3,600 seconds rather than the intended 300 seconds.
+
+Maintenance procedure after battery replacement:
+
+1. Wake the sensor and inspect its reporting configuration in Zigbee2MQTT.
+2. Restore the target temperature and humidity reporting parameters if necessary.
+3. Read back the configuration from the device and verify that the changes were accepted.
+4. Monitor actual reporting intervals and watchdog status.
+
+Following manual restoration of the Zigbee reporting configuration, Home Assistant logs from 00:00 through 11:25 local time on 23 December contained no freshness warning or stale-state transitions for the five then-installed SONOFF sensors. The still-active Xiaomi Bluetooth sensor produced 52 warning transitions and five stale-state transitions in the same interval. These observations support the configuration change and hardware migration; they do not establish long-term reliability or guarantee identical reset behavior across every model.
 
 ### Standardized entity identifiers
 
@@ -101,7 +132,7 @@ Room-specific identifiers use a consistent ASCII naming convention, avoiding dev
 | --- | --- |
 | `sensor.temperature_sensor_<room>` | Temperature |
 | `sensor.humidity_sensor_<room>` | Relative humidity |
-| `sensor.temperature_sensor_<room>_last_seen` | Zigbee communication timestamp (where enabled) |
+| `sensor.temperature_sensor_<room>_last_seen` | Zigbee communication timestamp |
 | `switch.shelly_<room>` | Heater actuator (indoor zones only) |
 | `pyscript.awaria_<room>` | Thermostat fault state (indoor zones only) |
 | `pyscript.no_data_<room>` | Sensor freshness / communication diagnostic |
