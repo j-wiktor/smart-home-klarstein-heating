@@ -61,6 +61,10 @@ The heating control path was therefore migrated to local Shelly switching hardwa
 
 ### Thermal model
 
+![Schematic apartment layout with five heating zones](docs/heating-floor-plan.svg)
+
+*Functional layout (not to scale), based on the installation's earlier thermal diagram. The hatched area represents the open passage below the bedroom, workroom and kitchen.*
+
 The installation is a useful real-world test environment because individual rooms are thermally coupled. The living room, kitchen and corridor form one connected area; the bedroom and workroom form another. Air exchange between these areas varies with door position. Heat loss through external walls, windows, floors and ceilings affects heating demand. The zones should not be treated as perfectly independent thermal systems.
 
 ### Reliability and safety
@@ -89,7 +93,7 @@ All five thermostats also check both timestamps directly before normal heater co
 
 Manual fault-injection tests using sensor battery removal verified lockout and recovery in the bedroom, workroom, kitchen and bathroom. A separate Zigbee2MQTT restart test in the workroom verified that an old `last_seen` timestamp prevented a falsely refreshed HA report from clearing the lockout. Outdoor sensor communication-loss detection and recovery have also been observed.
 
-Normal operation of the migrated living room sensor and its watchdog integration was verified using live temperature, report age, communication age, diagnostic mode, fault state and actuator state. A separate physical lockout and recovery result for the living room has not been recorded.
+The installation operator also confirmed performing a physical battery-removal fault-injection test on the living room sensor after migration. Normal operation of the migrated sensor and its watchdog integration was verified using live temperature, report age, communication age, diagnostic mode, fault state and actuator state.
 
 Software shutdown requests cannot guarantee physical disconnection when communication fails. Properly rated equipment and independent electrical and thermal protections are required. This repository is not an electrical modification guide.
 
